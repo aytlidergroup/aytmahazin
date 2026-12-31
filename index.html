@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0c0a">
+<title>AYT Magazine</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-icon.png">
+<style>
+:root{--ink:#15120d;--muted:#6b665c;--line:#e8e5de;--bg:#f5f4f1;--brand:#86611a;--soft:#fbf3df;--accent:#d9a62b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:system-ui,Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.4}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:16px}
+.btn{background:var(--brand);color:#fff;border-radius:12px;padding:13px 18px;font-weight:800}
+.link{color:var(--brand);font-weight:700;padding:6px 0}
+#login{max-width:400px;margin:0 auto;padding:24px 16px;text-align:center}
+#login img{width:220px;max-width:70%}
+#fLogin{background:#fff;border-radius:20px;padding:22px;text-align:left;box-shadow:0 14px 40px rgba(21,18,13,.08)}
+#fLogin label{display:block;font-weight:700;font-size:14px;margin-bottom:14px}
+#fLogin .btn{width:100%}
+header{position:sticky;top:0;z-index:2;background:#fff;border-bottom:3px solid var(--accent)}
+.wrap{max-width:760px;margin:0 auto;padding:0 10px}
+.top{display:flex;align-items:center;gap:10px;padding-top:8px}
+.top img{height:40px}
+.top strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:8px 0}
+.chip{border:1px solid var(--line);background:#fff;border-radius:12px;padding:6px 12px;font-weight:700;white-space:nowrap;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.has{border-color:var(--brand)}
+#search{padding:9px 12px;margin-bottom:8px}
+main.wrap{padding-bottom:110px}
+#state{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 2px;font-size:14px;color:var(--muted)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--brand);margin:16px 4px 6px}
+.group{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.item{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 10px;border-top:1px solid var(--line);min-height:56px}
+.group>.item:first-child{border-top:0}
+.item.on{background:var(--soft)}
+.item.size{padding-left:26px;min-height:50px;background:#fcfbf8}
+.item.size.on{background:var(--soft)}
+.item img{width:36px;height:44px;object-fit:contain;flex:none}
+.name{flex:1;min-width:0}
+.name b{display:block;font-size:15px;overflow-wrap:anywhere}
+.name small{color:var(--muted)}
+.last{font-size:12px;font-weight:700;color:var(--brand);border:1px dashed var(--accent);border-radius:8px;padding:1px 7px;margin-left:6px}
+.star{color:#d98e00}
+.step{display:flex;gap:4px;flex:none}
+.step button{width:38px;height:40px;border-radius:10px;background:var(--bg);font-size:22px;color:var(--brand);font-weight:700}
+.step input{width:52px;padding:6px 2px;text-align:center;font-weight:800;-moz-appearance:textfield}
+.step input::-webkit-inner-spin-button{display:none}
+.open{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 12px;font-weight:800;color:var(--brand);white-space:nowrap}
+.bar{position:fixed;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));max-width:740px;margin:auto;background:var(--ink);color:#fff;border-radius:16px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bar .btn{background:var(--accent);color:var(--ink)}
+dialog{border:0;border-radius:20px;padding:18px;width:min(520px,95vw);max-height:90vh;color:var(--ink)}
+dialog::backdrop{background:rgba(21,18,13,.55)}
+.line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.line b{white-space:nowrap}
+.actions{display:flex;gap:16px;align-items:center;margin-top:12px}
+#dlgMsg{color:#b42318;font-weight:700}
+.empty{text-align:center;color:var(--muted);padding:40px 0}
+#toast{position:fixed;top:10px;left:10px;right:10px;max-width:440px;margin:auto;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;text-align:center;z-index:9}
+</style>
+</head>
+<body>
+<div id="toast" role="status" hidden></div>
+
+<div id="login" hidden>
+  <img src="logo.png" alt="AYT Halal Meat">
+  <h1>Comenzi magazine</h1>
+  <form id="fLogin">
+    <label>Magazinul<select id="shopName" required></select></label>
+    <label>Parola<input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn">Intră</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header><div class="wrap">
+    <div class="top"><img src="logo.png" alt=""><strong id="shop"></strong><button id="out" class="link">Ieșire</button></div>
+    <div id="dates" class="strip" aria-label="Data livrării"></div>
+    <input id="search" type="search" placeholder="Caută produs sau cod…" aria-label="Caută">
+  </div></header>
+  <main class="wrap">
+    <div id="state"></div>
+    <div id="list"></div>
+  </main>
+  <div id="bar" class="bar"><strong id="count"></strong><button id="review" class="btn"></button></div>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dlgTitle"></h3>
+  <div id="summary"></div>
+  <p><textarea id="note" maxlength="500" placeholder="Observații (opțional)" aria-label="Observații"></textarea></p>
+  <p id="dlgMsg" role="alert"></p>
+  <div class="actions"><button id="send" class="btn">Confirmă</button><button id="close" class="link">Înapoi</button></div>
+</dialog>
+
+<script>
+// Adresa Web App a scriptului de MAGAZINE (se termină cu /exec)
+const API_URL = 'PUNETI_AICI_ADRESA_EXEC';
+const MSG = {
+  login: 'Parolă greșită.', locked: 'Prea multe încercări. Reveniți peste 10 minute.', auth: 'Autentificați-vă din nou.',
+  late: 'A trecut ora 05:00. Comanda pentru această zi nu mai poate fi modificată.',
+  changed: 'Comanda a fost modificată de pe alt telefon. Am reîncărcat-o.',
+  closed: 'Comanda este deja în lucru și nu mai poate fi modificată.',
+  items: 'Lista de produse s-a schimbat. Reîncărcați pagina.', busy: 'Sistemul este ocupat. Încercați din nou.',
+  fail: 'A apărut o problemă. Verificați internetul și încercați din nou.'
+};
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+const read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let token = read('mg_token') || '', data = null, date = '', qty = {}, note = '', rev = '', requestId = '', drafts = {}, opened = new Set(), timer, lastError = '';
+
+function say(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(timer); timer = setTimeout(() => t.hidden = true, 6000); }
+async function api(btn, fn, ...args) {
+  if (btn) btn.disabled = true;
+  lastError = '';
+  try {
+    const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) });
+    const r = await res.json();
+    if (!r.error) return r;
+    lastError = r.error;
+    if (r.error === 'auth') showLogin();
+    say(MSG[r.error] || MSG.fail);
+  } catch (e) { console.error(fn, e); say(MSG.fail); }
+  finally { if (btn) btn.disabled = false; }
+  return null;
+}
+
+async function showLogin() {
+  token = ''; write('mg_token', ''); data = null;
+  if ($('dlg').open) $('dlg').close();
+  $('app').hidden = true; $('login').hidden = false;
+  const r = await api(null, 'shops');
+  if (!r) return;
+  $('shopName').replaceChildren(new Option('Alegeți magazinul…', ''), ...r.shops.map(s => new Option(s, s)));
+  $('shopName').value = read('mg_shop') || '';
+}
+$('fLogin').onsubmit = async e => {
+  e.preventDefault();
+  const r = await api(e.target.querySelector('.btn'), 'login', $('shopName').value, $('password').value);
+  if (!r) return;
+  token = r.token; write('mg_token', token); write('mg_shop', $('shopName').value); $('password').value = '';
+  load();
+};
+$('out').onclick = showLogin;
+
+async function load() {
+  const r = await api(null, 'data', token);
+  if (!r) { if (token && !data) { say(MSG.fail); setTimeout(() => token && load(), 8000); } return; }
+  data = r;
+  try { drafts = JSON.parse(read('mg_draft_' + data.shop)) || {}; } catch (e) { drafts = {}; }
+  $('login').hidden = true; $('app').hidden = false; $('shop').textContent = data.shop;
+  openDate(date >= data.minDate ? date : data.minDate);
+}
+
+const keyOf = (id, w) => JSON.stringify([id, w]);
+const sizes = p => p.sized ? p.weights : [{ label: '', kg: 0 }];
+const orderOf = d => data.orders.find(o => o.date === d);
+const fmt = n => n.toLocaleString('ro-RO', { maximumFractionDigits: 3 });
+const nice = d => new Date(d + 'T12:00:00').toLocaleDateString('ro-RO', { weekday: 'short', day: '2-digit', month: '2-digit' });
+const plus = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const locked = () => { const o = orderOf(date); return !!o && o.status !== 'Nouă'; };
+const toQty = items => Object.fromEntries(items.map(i => [keyOf(i.id, i.weight), i.qty]));
+const chosen = () => data.products.flatMap(p => sizes(p).filter(w => qty[keyOf(p.id, w.label)])
+  .map(w => ({ p, weight: w.label, qty: qty[keyOf(p.id, w.label)], kg: w.kg * qty[keyOf(p.id, w.label)] })));
+
+/* ciorna se păstrează pe telefon, ca să nu se piardă lista dacă se închide aplicația */
+function openDate(d) {
+  date = d;
+  const o = orderOf(d), draft = drafts[d];
+  rev = o ? o.rev : '';
+  if (draft && draft.rev === rev) { qty = draft.qty; note = draft.note; }
+  else { qty = o ? toQty(o.items) : {}; note = o ? o.note : ''; }
+  requestId = ''; opened = new Set();
+  drawDates(); drawList();
+}
+function keep() {
+  drafts[date] = { qty, note, rev };
+  Object.keys(drafts).forEach(d => { if (d < data.minDate) delete drafts[d]; });
+  write('mg_draft_' + data.shop, JSON.stringify(drafts)); requestId = '';
+}
+function forget() { delete drafts[date]; write('mg_draft_' + data.shop, JSON.stringify(drafts)); }
+
+function drawDates() {
+  const days = new Set(Array.from({ length: 7 }, (_, i) => plus(data.minDate, i)));
+  data.orders.forEach(o => { if (o.date >= data.minDate) days.add(o.date); });
+  $('dates').replaceChildren(...[...days].sort().map(d => {
+    const b = el('button', 'chip' + (orderOf(d) ? ' has' : ''), nice(d) + (orderOf(d) ? ' ✓' : ''));
+    b.setAttribute('aria-pressed', d === date);
+    b.onclick = () => openDate(d);
+    return b;
+  }));
+}
+
+/* produsele din ultimele 5 comenzi: cele mai des comandate primele */
+function recent() {
+  const past = data.orders.filter(o => o.date !== date).slice(0, 5);
+  const count = {}, last = {};
+  past.forEach(o => {
+    new Set(o.items.map(i => i.id)).forEach(id => count[id] = (count[id] || 0) + 1);
+    o.items.forEach(i => { const k = keyOf(i.id, i.weight); if (!(k in last)) last[k] = i.qty; });
+  });
+  return { count, last, previous: past[0] };
+}
+
+function stepper(p, w, row) {
+  const key = keyOf(p.id, w), box = el('div', 'step');
+  const minus = el('button', '', '−'), input = el('input'), add = el('button', '', '+');
+  input.type = 'number'; input.inputMode = 'numeric'; input.min = 0; input.placeholder = '0';
+  input.setAttribute('aria-label', 'Cantitate ' + p.name + ' ' + w);
+  minus.setAttribute('aria-label', 'Scade ' + p.name + ' ' + w); add.setAttribute('aria-label', 'Adaugă ' + p.name + ' ' + w);
+  const paint = () => { input.value = qty[key] || ''; row.classList.toggle('on', !!qty[key]); };
+  const set = v => {
+    const n = Math.min(10000, Math.max(0, Math.floor(Number(v) || 0)));
+    if (n) qty[key] = n; else delete qty[key];
+    paint(); keep(); drawBar();
+  };
+  minus.onclick = () => set((qty[key] || 0) - 1);
+  add.onclick = () => set((qty[key] || 0) + 1);
+  input.onfocus = () => input.select();
+  input.oninput = () => set(input.value);
+  // Enter pe tastatură trece la produsul următor
+  input.onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    const all = [...document.querySelectorAll('#list .step input')];
+    (all[all.indexOf(input) + 1] || input).focus();
+  };
+  if (locked()) minus.disabled = add.disabled = input.disabled = true;
+  box.append(minus, input, add);
+  paint();
+  return { box, set };
+}
+
+function rows(p, info, star) {
+  const row = el('div', 'item'), name = el('div', 'name'), title = el('b');
+  if (star) title.append(el('span', 'star', '★ '));
+  title.append(p.name);
+  name.append(title, el('small', '', p.id + (p.unit ? ' · ' + p.unit : '')));
+  if (p.image) {
+    const img = el('img'), d = p.image.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/);
+    img.src = d ? 'https://drive.google.com/thumbnail?id=' + d[1] + '&sz=w120' : p.image;
+    img.alt = ''; img.loading = 'lazy'; img.onerror = () => img.remove();
+    row.append(img);
+  }
+  row.append(name);
+  const hint = (w, set) => {
+    const n = info.last[keyOf(p.id, w)];
+    if (!n || locked()) return '';
+    const b = el('button', 'last', 'ultima: ' + n);
+    b.onclick = () => set(n);
+    return b;
+  };
+  if (!p.sized) {
+    const s = stepper(p, '', row);
+    name.append(hint('', s.set)); row.append(s.box);
+    return [row];
+  }
+  if (!p.weights.length) { row.append(el('small', '', 'Fără mărimi')); return [row]; }
+  const button = el('button', 'open');
+  const subs = p.weights.map(w => {
+    const sub = el('div', 'item size'), label = el('div', 'name');
+    label.append(el('b', '', w.label));
+    const s = stepper(p, w.label, sub);
+    label.append(hint(w.label, s.set));
+    sub.append(label, s.box);
+    return sub;
+  });
+  const show = () => {
+    const open = opened.has(p.id);
+    subs.forEach(s => s.hidden = !open);
+    button.textContent = (open ? '▴ ' : '▾ ') + p.weights.length + ' mărimi';
+    button.setAttribute('aria-expanded', open);
+  };
+  button.onclick = () => { opened.has(p.id) ? opened.delete(p.id) : opened.add(p.id); show(); };
+  if (p.weights.some(w => qty[keyOf(p.id, w.label)])) opened.add(p.id);
+  row.append(button); show();
+  return [row, ...subs];
+}
+
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function drawList() {
+  const info = recent(), words = plain($('search').value.trim()).split(/\s+/);
+  const found = data.products.filter(p => words.every(w => plain(p.name + ' ' + p.id + ' ' + p.type).includes(w)));
+  const byName = (a, b) => a.name.localeCompare(b.name, 'ro', { numeric: true });
+  const starred = found.filter(p => info.count[p.id]).sort((a, b) => info.count[b.id] - info.count[a.id] || byName(a, b));
+  const groups = new Map();
+  if (starred.length) groups.set('★ Comandate recent', starred);
+  found.filter(p => !info.count[p.id])
+    .sort((a, b) => a.type.localeCompare(b.type, 'ro') || byName(a, b))
+    .forEach(p => { const t = p.type || 'Altele'; groups.set(t, [...(groups.get(t) || []), p]); });
+  $('list').replaceChildren(...[...groups].flatMap(([title, list]) => {
+    const box = el('div', 'group');
+    box.append(...list.flatMap(p => rows(p, info, !!info.count[p.id])));
+    return [el('h2', '', title), box];
+  }));
+  if (!found.length) $('list').replaceChildren(el('div', 'empty', data.products.length ? 'Niciun produs găsit.' : 'Nu aveți produse alocate.'));
+  const text = locked() ? MSG.closed : orderOf(date) ? 'Comandă salvată. Se poate modifica până la 05:00 în ziua livrării.' : 'Comandă nouă pentru ' + nice(date);
+  $('state').replaceChildren(el('span', '', text));
+  if (info.previous && !locked()) {
+    const copy = el('button', 'link', 'Copiază ultima comandă');
+    copy.onclick = () => {
+      if (Object.keys(qty).length && !confirm('Înlocuiți cantitățile cu cele din ultima comandă?')) return;
+      const valid = new Set(data.products.flatMap(p => sizes(p).map(w => keyOf(p.id, w.label))));
+      const all = toQty(info.previous.items);
+      qty = Object.fromEntries(Object.entries(all).filter(([k]) => valid.has(k)));
+      const missing = Object.keys(all).length - Object.keys(qty).length;
+      keep(); drawList();
+      if (missing) say(missing + ' articol(e) nu mai sunt disponibile.');
+    };
+    $('state').append(copy);
+  }
+  drawBar();
+}
+$('search').oninput = drawList;
+
+function drawBar() {
+  const list = chosen(), kg = list.reduce((s, i) => s + i.kg, 0), saved = !!orderOf(date);
+  $('count').textContent = list.length + (list.length === 1 ? ' articol' : ' articole') + (kg ? ' · ' + fmt(kg) + ' kg' : '');
+  $('review').textContent = !list.length && saved ? 'Șterge comanda' : saved ? 'Salvează' : 'Trimite comanda';
+  $('review').disabled = locked() || (!list.length && !saved);
+}
+$('review').onclick = () => {
+  const list = chosen();
+  $('dlgTitle').textContent = (list.length ? 'Comanda pentru ' : 'Ștergeți comanda pentru ') + nice(date) + (list.length ? '' : '?');
+  $('summary').replaceChildren(...list.map(i => { const l = el('div', 'line'); l.append(el('span', '', i.p.name + (i.weight ? ' — ' + i.weight : '')), el('b', '', '× ' + i.qty)); return l; }));
+  $('note').value = note; $('note').hidden = !list.length; $('dlgMsg').textContent = '';
+  $('dlg').showModal();
+};
+$('note').oninput = () => { note = $('note').value; keep(); };
+$('close').onclick = () => $('dlg').close();
+$('send').onclick = async () => {
+  requestId = requestId || 'r' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+  const items = chosen().map(i => ({ id: i.p.id, weight: i.weight, qty: i.qty }));
+  const r = await api($('send'), 'save', token, date, items, note, rev, requestId);
+  if (!r) {
+    if (['changed', 'late', 'closed'].includes(lastError)) { forget(); $('dlg').close(); await load(); }
+    else $('dlgMsg').textContent = MSG[lastError] || MSG.fail;
+    return;
+  }
+  forget(); $('dlg').close();
+  say(items.length ? 'Comanda pentru ' + nice(date) + ' a fost salvată.' : 'Comanda a fost ștearsă.');
+  await load();
+};
+
+// la revenirea în aplicație, data minimă se actualizează (ora 05:00)
+document.addEventListener('visibilitychange', () => { if (!document.hidden && data && !$('dlg').open) load(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+if (token) load(); else showLogin();
+</script>
+</body>
+</html>
