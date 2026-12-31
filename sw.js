@@ -1,5 +1,5 @@
 // Aplicația ia mereu versiunea nouă de pe internet; copia locală este doar pentru când nu există semnal.
-const CACHE = 'mg-v2';
+const CACHE = 'mg-v3';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => {
