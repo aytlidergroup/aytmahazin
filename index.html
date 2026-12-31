@@ -30,10 +30,13 @@ header{position:sticky;top:0;z-index:2;background:#fff;border-bottom:3px solid v
 .top{display:flex;align-items:center;gap:10px;padding-top:8px}
 .top img{height:40px}
 .top strong{flex:1;min-width:0;overflow-wrap:anywhere}
-.strip{display:flex;gap:6px;overflow-x:auto;padding:8px 0}
-.chip{border:1px solid var(--line);background:#fff;border-radius:12px;padding:6px 12px;font-weight:700;white-space:nowrap;font-size:14px}
-.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
-.chip.has{border-color:var(--brand)}
+.when{display:flex;align-items:center;gap:10px;font-weight:800;padding:8px 0}
+.when input{padding:8px 12px}
+.old{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.old.past{background:#e9e8e5;color:#5f5b54}
+.old summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-weight:800}
+.old summary span:last-child{font-weight:400;font-size:13px}
+.old .line:last-of-type{border:0}
 #search{padding:9px 12px;margin-bottom:8px}
 main.wrap{padding-bottom:110px}
 #state{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 2px;font-size:14px;color:var(--muted)}
@@ -83,12 +86,13 @@ dialog::backdrop{background:rgba(21,18,13,.55)}
 <div id="app" hidden>
   <header><div class="wrap">
     <div class="top"><img src="logo.png" alt=""><strong id="shop"></strong><button id="out" class="link">Ieșire</button></div>
-    <div id="dates" class="strip" aria-label="Data livrării"></div>
+    <label class="when">Livrare<input id="when" type="date" required></label>
     <input id="search" type="search" placeholder="Caută produs sau cod…" aria-label="Caută">
   </div></header>
   <main class="wrap">
     <div id="state"></div>
     <div id="list"></div>
+    <div id="history"></div>
   </main>
   <div id="bar" class="bar"><strong id="count"></strong><button id="review" class="btn"></button></div>
 </div>
@@ -103,7 +107,7 @@ dialog::backdrop{background:rgba(21,18,13,.55)}
 
 <script>
 // Adresa Web App a scriptului de MAGAZINE (se termină cu /exec)
-const API_URL = 'https://script.google.com/macros/s/AKfycbzCK4zoOwLDzN6YTjPKcyyXHeOLIOX9Fd5XcxdKCPHUO5kxN_IN9XEoV4G2HIEjSZqN-A/exec';
+const API_URL = 'PUNETI_AICI_ADRESA_EXEC';
 const MSG = {
   login: 'Parolă greșită.', locked: 'Prea multe încercări. Reveniți peste 10 minute.', auth: 'Autentificați-vă din nou.',
   late: 'A trecut ora 05:00. Comanda pentru această zi nu mai poate fi modificată.',
@@ -158,7 +162,8 @@ async function load() {
   data = r;
   try { drafts = JSON.parse(read('mg_draft_' + data.shop)) || {}; } catch (e) { drafts = {}; }
   $('login').hidden = true; $('app').hidden = false; $('shop').textContent = data.shop;
-  openDate(date >= data.minDate ? date : data.minDate);
+  const current = data.orders.find(editable);
+  openDate(date >= data.minDate ? date : current ? current.date : data.minDate);
 }
 
 const keyOf = (id, w) => JSON.stringify([id, w]);
@@ -178,9 +183,12 @@ function openDate(d) {
   const o = orderOf(d), draft = drafts[d];
   rev = o ? o.rev : '';
   if (draft && draft.rev === rev) { qty = draft.qty; note = draft.note; }
-  else { qty = o ? toQty(o.items) : {}; note = o ? o.note : ''; }
+  else if (o) { qty = toQty(o.items); note = o.note; }
+  // comandă nouă: pornește de la ultima comandă, gata de ajustat
+  else { qty = data.orders.length ? available(data.orders[0].items) : {}; note = ''; }
   requestId = ''; opened = new Set();
-  drawDates(); drawList();
+  $('when').min = data.minDate; $('when').value = d;
+  drawList(); drawHistory();
 }
 function keep() {
   drafts[date] = { qty, note, rev };
@@ -189,16 +197,35 @@ function keep() {
 }
 function forget() { delete drafts[date]; write('mg_draft_' + data.shop, JSON.stringify(drafts)); }
 
-function drawDates() {
-  const days = new Set(Array.from({ length: 7 }, (_, i) => plus(data.minDate, i)));
-  data.orders.forEach(o => { if (o.date >= data.minDate) days.add(o.date); });
-  $('dates').replaceChildren(...[...days].sort().map(d => {
-    const b = el('button', 'chip' + (orderOf(d) ? ' has' : ''), nice(d) + (orderOf(d) ? ' ✓' : ''));
-    b.setAttribute('aria-pressed', d === date);
-    b.onclick = () => openDate(d);
-    return b;
-  }));
+/* comanda care se poate încă modifica: cea cu data de livrare cea mai nouă */
+const editable = o => o.date >= data.minDate && o.status === 'Nouă';
+const title = i => { const p = data.products.find(x => x.id === i.id); return (p ? p.name : 'Cod ' + i.id) + (i.weight ? ' — ' + i.weight : ''); };
+const available = items => {
+  const valid = new Set(data.products.flatMap(p => sizes(p).map(w => keyOf(p.id, w.label))));
+  return Object.fromEntries(Object.entries(toQty(items)).filter(([k]) => valid.has(k)));
+};
+
+function drawHistory() {
+  const others = data.orders.filter(o => o.date !== date);
+  const boxes = others.map(o => {
+    const box = el('details', 'old' + (editable(o) ? '' : ' past')), head = el('summary');
+    head.append(el('span', '', nice(o.date)), el('span', '', o.items.length + (o.items.length === 1 ? ' articol' : ' articole') + (o.status === 'Nouă' ? '' : ' · ' + o.status)));
+    box.append(head, ...o.items.map(i => { const l = el('div', 'line'); l.append(el('span', '', title(i)), el('b', '', '× ' + i.qty)); return l; }));
+    if (o.note) box.append(el('p', '', 'Observații: ' + o.note));
+    if (editable(o)) {
+      const change = el('button', 'link', 'Modifică');
+      change.onclick = () => { openDate(o.date); scrollTo(0, 0); };
+      box.append(change);
+    }
+    return box;
+  });
+  $('history').replaceChildren(...(boxes.length ? [el('h2', '', 'Comenzi anterioare'), ...boxes] : []));
 }
+$('when').onchange = () => {
+  const d = $('when').value;
+  if (!d || d < data.minDate) { $('when').value = date; return say('Alegeți o dată de la ' + nice(data.minDate) + ' înainte.'); }
+  openDate(d);
+};
 
 /* produsele din ultimele 5 comenzi: cele mai des comandate primele */
 function recent() {
@@ -290,10 +317,13 @@ function drawList() {
   const info = recent(), words = plain($('search').value.trim()).split(/\s+/);
   const found = data.products.filter(p => words.every(w => plain(p.name + ' ' + p.id + ' ' + p.type).includes(w)));
   const byName = (a, b) => a.name.localeCompare(b.name, 'ro', { numeric: true });
-  const starred = found.filter(p => info.count[p.id]).sort((a, b) => info.count[b.id] - info.count[a.id] || byName(a, b));
+  const inOrder = new Set(chosen().map(i => i.p.id));
+  const current = found.filter(p => inOrder.has(p.id));
+  const starred = found.filter(p => !inOrder.has(p.id) && info.count[p.id]).sort((a, b) => info.count[b.id] - info.count[a.id] || byName(a, b));
   const groups = new Map();
+  if (current.length) groups.set(orderOf(date) ? 'Comanda curentă' : 'Din ultima comandă', current);
   if (starred.length) groups.set('★ Comandate recent', starred);
-  found.filter(p => !info.count[p.id])
+  found.filter(p => !inOrder.has(p.id) && !info.count[p.id])
     .sort((a, b) => a.type.localeCompare(b.type, 'ro') || byName(a, b))
     .forEach(p => { const t = p.type || 'Altele'; groups.set(t, [...(groups.get(t) || []), p]); });
   $('list').replaceChildren(...[...groups].flatMap(([title, list]) => {
@@ -302,20 +332,12 @@ function drawList() {
     return [el('h2', '', title), box];
   }));
   if (!found.length) $('list').replaceChildren(el('div', 'empty', data.products.length ? 'Niciun produs găsit.' : 'Nu aveți produse alocate.'));
-  const text = locked() ? MSG.closed : orderOf(date) ? 'Comandă salvată. Se poate modifica până la 05:00 în ziua livrării.' : 'Comandă nouă pentru ' + nice(date);
+  const text = locked() ? MSG.closed : orderOf(date) ? 'Comandă salvată. Se poate modifica până la 05:00 în ziua livrării.' : Object.keys(qty).length ? 'Comandă nouă pentru ' + nice(date) + ', completată din ultima. Verificați și apăsați «Trimite».' : 'Comandă nouă pentru ' + nice(date);
   $('state').replaceChildren(el('span', '', text));
-  if (info.previous && !locked()) {
-    const copy = el('button', 'link', 'Copiază ultima comandă');
-    copy.onclick = () => {
-      if (Object.keys(qty).length && !confirm('Înlocuiți cantitățile cu cele din ultima comandă?')) return;
-      const valid = new Set(data.products.flatMap(p => sizes(p).map(w => keyOf(p.id, w.label))));
-      const all = toQty(info.previous.items);
-      qty = Object.fromEntries(Object.entries(all).filter(([k]) => valid.has(k)));
-      const missing = Object.keys(all).length - Object.keys(qty).length;
-      keep(); drawList();
-      if (missing) say(missing + ' articol(e) nu mai sunt disponibile.');
-    };
-    $('state').append(copy);
+  if (!orderOf(date) && Object.keys(qty).length) {
+    const clear = el('button', 'link', 'Golește lista');
+    clear.onclick = () => { qty = {}; keep(); drawList(); };
+    $('state').append(clear);
   }
   drawBar();
 }
