@@ -71,6 +71,15 @@ dialog::backdrop{background:rgba(21,18,13,.55)}
 #dlgMsg{color:#b42318;font-weight:700}
 .empty{text-align:center;color:var(--muted);padding:40px 0}
 #toast{position:fixed;top:10px;left:10px;right:10px;max-width:440px;margin:auto;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;text-align:center;z-index:9}
+.tip{display:inline-block;background:var(--soft);color:var(--brand);border-radius:6px;padding:0 6px;font-weight:700;margin-right:4px}
+.tip.um{background:var(--ink);color:#fff}
+#admin .box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+#admin label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+.passrow{display:flex;gap:8px}.passrow input{flex:1;min-width:0}
+#aSearch{margin:10px 0}
+.switch{flex:none;min-width:104px;border-radius:99px;padding:9px 10px;font-weight:800;background:#e3f3e7;color:#19692f}
+.switch.deactiv{background:#fbe4e2;color:#a3261b}
+.switch.partial{background:var(--soft);color:var(--brand)}
 </style>
 </head>
 <body>
@@ -104,6 +113,19 @@ dialog::backdrop{background:rgba(21,18,13,.55)}
   <div id="bar" class="bar"><strong id="count"></strong><button id="review" class="btn"></button></div>
 </div>
 
+<div id="admin" hidden>
+  <header><div class="wrap"><div class="top"><img src="logo.png" alt=""><strong>Administrare</strong><button id="aOut" class="link">Ieșire</button></div></div></header>
+  <main class="wrap">
+    <div class="box"><label for="aShop">Magazinul</label><select id="aShop"></select></div>
+    <form id="fAdminPass" class="box" hidden>
+      <label for="aPass">Parolă nouă pentru magazin (minimum 6 caractere)</label>
+      <div class="passrow"><input id="aPass" type="text" autocomplete="off" autocapitalize="none" minlength="6" maxlength="50" required><button class="btn">Schimbă</button></div>
+    </form>
+    <input id="aSearch" type="search" placeholder="Caută produs sau cod…" aria-label="Caută" hidden>
+    <div id="aList"></div>
+  </main>
+</div>
+
 <dialog id="dlg">
   <h3 id="dlgTitle"></h3>
   <div id="summary"></div>
@@ -114,9 +136,10 @@ dialog::backdrop{background:rgba(21,18,13,.55)}
 
 <script>
 // Adresa Web App a scriptului de MAGAZINE (se termină cu /exec)
-const API_URL = 'https://script.google.com/macros/s/AKfycbzCK4zoOwLDzN6YTjPKcyyXHeOLIOX9Fd5XcxdKCPHUO5kxN_IN9XEoV4G2HIEjSZqN-A/exec';
+const API_URL = 'PUNETI_AICI_ADRESA_EXEC';
 const MSG = {
   login: 'Parolă greșită.', locked: 'Prea multe încercări. Reveniți peste 10 minute.', auth: 'Autentificați-vă din nou.',
+  weak: 'Parola: minimum 6 caractere, fără =, +, - sau @ la început.',
   late: 'A trecut ora 05:00. Comanda pentru această zi nu mai poate fi modificată.',
   changed: 'Comanda a fost modificată de pe alt telefon. Am reîncărcat-o.',
   closed: 'Comanda este deja în lucru și nu mai poate fi modificată.',
@@ -148,10 +171,10 @@ async function api(btn, fn, ...args) {
 async function showLogin() {
   token = ''; write('mg_token', ''); data = null;
   if ($('dlg').open) $('dlg').close();
-  $('app').hidden = true; $('login').hidden = false;
+  $('app').hidden = true; $('admin').hidden = true; $('aShop').value = ''; $('login').hidden = false;
   const r = await api(null, 'shops');
   if (!r) return;
-  $('shopName').replaceChildren(new Option('Alegeți magazinul…', ''), ...r.shops.map(s => new Option(s, s)));
+  $('shopName').replaceChildren(new Option('Alegeți magazinul…', ''), ...r.shops.map(s => new Option(s, s)), new Option('Administrator (admin)', 'admin'));
   $('shopName').value = read('mg_shop') || '';
 }
 $('fLogin').onsubmit = async e => {
@@ -163,7 +186,50 @@ $('fLogin').onsubmit = async e => {
 };
 $('out').onclick = () => { tab(false); showLogin(); };
 
+let adminProducts = [];
+async function loadAdmin() {
+  const chosenShop = $('aShop').value;
+  const r = await api(null, 'adminData', token, chosenShop);
+  if (!r || chosenShop !== $('aShop').value) return;
+  $('login').hidden = true; $('app').hidden = true; $('admin').hidden = false;
+  $('aShop').replaceChildren(new Option('Alegeți…', ''), new Option('Toate magazinele', '*'), ...r.shops.map(s => new Option(s, s)));
+  $('aShop').value = chosenShop;
+  adminProducts = r.products;
+  $('fAdminPass').hidden = !chosenShop || chosenShop === '*';
+  $('aSearch').hidden = !chosenShop;
+  drawAdmin();
+}
+function drawAdmin() {
+  const words = plain($('aSearch').value.trim()).split(/\s+/), shop = $('aShop').value;
+  const list = adminProducts.filter(p => words.every(w => plain(p.name + ' ' + p.id + ' ' + p.type).includes(w)))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ro', { numeric: true }));
+  const box = el('div', 'group');
+  box.append(...list.map(p => {
+    const row = el('div', 'item'), name = el('div', 'name'), title = el('b', '', p.name);
+    const b = el('button', 'switch ' + p.state, { activ: 'Activ', deactiv: 'Dezactivat', partial: 'Parțial' }[p.state]);
+    b.setAttribute('aria-label', p.name + ': ' + b.textContent);
+    b.onclick = async () => {
+      const active = p.state !== 'activ';
+      if (shop === '*' && !confirm((active ? 'Activați' : 'Dezactivați') + ' «' + p.name + '» la TOATE magazinele?')) return;
+      if (await api(b, 'adminToggle', token, shop, p.id, active)) { say(p.name + (active ? ' activat.' : ' dezactivat.')); await loadAdmin(); }
+    };
+    name.append(title, details(p)); row.append(name, b);
+    return row;
+  }));
+  $('aList').replaceChildren(!shop ? el('div', 'empty', 'Alegeți un magazin.') : list.length ? box : el('div', 'empty', 'Niciun produs.'));
+}
+$('aShop').onchange = () => { $('aSearch').value = ''; $('aPass').value = ''; adminProducts = []; $('aList').replaceChildren(); loadAdmin(); };
+$('aSearch').oninput = drawAdmin;
+$('fAdminPass').onsubmit = async e => {
+  e.preventDefault();
+  const shop = $('aShop').value;
+  if (!confirm('Schimbați parola pentru «' + shop + '»?')) return;
+  if (await api(e.target.querySelector('.btn'), 'adminPassword', token, shop, $('aPass').value)) { $('aPass').value = ''; say('Parola a fost schimbată.'); }
+};
+$('aOut').onclick = showLogin;
+
 async function load() {
+  if (token.startsWith('ADMIN~')) return loadAdmin();
   const r = await api(null, 'data', token);
   if (!r) { if (token && !data) { say(MSG.fail); setTimeout(() => token && load(), 8000); } return; }
   data = r;
@@ -205,7 +271,7 @@ function forget() { delete drafts[date]; write('mg_draft_' + data.shop, JSON.str
 
 /* comanda care se poate încă modifica: cea cu data de livrare cea mai nouă */
 const editable = o => o.date >= data.minDate && o.status === 'Nouă';
-const title = i => { const p = data.products.find(x => x.id === i.id); return (p ? p.name : 'Cod ' + i.id) + (i.weight ? ' — ' + i.weight : ''); };
+const title = i => { const p = data.products.find(x => x.id === i.id); return (p ? p.name : i.name || 'Cod ' + i.id) + (i.weight ? ' — ' + i.weight : ''); };
 const available = items => {
   const valid = new Set(data.products.flatMap(p => sizes(p).map(w => keyOf(p.id, w.label))));
   return Object.fromEntries(Object.entries(toQty(items)).filter(([k]) => valid.has(k)));
@@ -275,11 +341,19 @@ function stepper(p, w, row) {
   return { box, set };
 }
 
+/* cod, tip și unitate de măsură */
+function details(p) {
+  const line = el('small', '', p.id + ' ');
+  if (p.type) line.append(el('span', 'tip', p.type));
+  if (p.unit) line.append(el('span', 'tip um', 'UM: ' + p.unit));
+  return line;
+}
+
 function rows(p, info, star) {
   const row = el('div', 'item'), name = el('div', 'name'), title = el('b');
   if (star) title.append(el('span', 'star', '★ '));
   title.append(p.name);
-  name.append(title, el('small', '', p.id + (p.unit ? ' · ' + p.unit : '')));
+  name.append(title, details(p));
   if (p.image) {
     const img = el('img'), d = p.image.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/);
     img.src = d ? 'https://drive.google.com/thumbnail?id=' + d[1] + '&sz=w120' : p.image;
@@ -364,7 +438,7 @@ function drawBar() {
 $('review').onclick = () => {
   const list = chosen();
   $('dlgTitle').textContent = (list.length ? 'Comanda pentru ' : 'Ștergeți comanda pentru ') + nice(date) + (list.length ? '' : '?');
-  $('summary').replaceChildren(...list.map(i => { const l = el('div', 'line'); l.append(el('span', '', i.p.name + (i.weight ? ' — ' + i.weight : '')), el('b', '', '× ' + i.qty)); return l; }));
+  $('summary').replaceChildren(...list.map(i => { const l = el('div', 'line'); l.append(el('span', '', i.p.name + (i.weight ? ' — ' + i.weight : '')), el('b', '', '× ' + i.qty + (!i.weight && i.p.unit ? ' ' + i.p.unit : ''))); return l; }));
   $('note').value = note; $('note').hidden = !list.length; $('dlgMsg').textContent = '';
   $('dlg').showModal();
 };
@@ -385,7 +459,7 @@ $('send').onclick = async () => {
 };
 
 // la revenirea în aplicație, data minimă se actualizează (ora 05:00)
-document.addEventListener('visibilitychange', () => { if (!document.hidden && data && !$('dlg').open) load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && data && !$('dlg').open && !$('app').hidden) load(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
 if (token) load(); else showLogin();
 </script>
