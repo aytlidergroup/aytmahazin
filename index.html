@@ -80,6 +80,11 @@ dialog::backdrop{background:rgba(21,18,13,.55)}
 .switch{flex:none;min-width:104px;border-radius:99px;padding:9px 10px;font-weight:800;background:#e3f3e7;color:#19692f}
 .switch.deactiv{background:#fbe4e2;color:#a3261b}
 .switch.partial{background:var(--soft);color:var(--brand)}
+.item{flex-wrap:wrap}
+.units{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;order:9}
+.units button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 12px;font-weight:700;font-size:14px}
+.units button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.units button:disabled:not([aria-pressed=true]){opacity:.4}
 </style>
 </head>
 <body>
@@ -136,7 +141,7 @@ dialog::backdrop{background:rgba(21,18,13,.55)}
 
 <script>
 // Adresa Web App a scriptului de MAGAZINE (se termină cu /exec)
-const API_URL = 'https://script.google.com/macros/s/AKfycbyXXOLDLboEuiyhGk-m8bYVtrEBKBCJG37csCsf6w4D8opg_P8-IUqAA3e-NENIpWYboQ/exec';
+const API_URL = 'PUNETI_AICI_ADRESA_EXEC';
 const MSG = {
   login: 'Parolă greșită.', locked: 'Prea multe încercări. Reveniți peste 10 minute.', auth: 'Autentificați-vă din nou.',
   weak: 'Parola: minimum 6 caractere, fără =, +, - sau @ la început.',
@@ -150,7 +155,7 @@ const $ = id => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 const read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-let token = read('mg_token') || '', data = null, date = '', qty = {}, note = '', rev = '', requestId = '', drafts = {}, opened = new Set(), timer, lastError = '';
+let token = read('mg_token') || '', data = null, date = '', um = {}, qty = {}, note = '', rev = '', requestId = '', drafts = {}, opened = new Set(), timer, lastError = '';
 
 function say(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(timer); timer = setTimeout(() => t.hidden = true, 6000); }
 async function api(btn, fn, ...args) {
@@ -246,24 +251,35 @@ const nice = d => new Date(d + 'T12:00:00').toLocaleDateString('ro-RO', { weekda
 const plus = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const locked = () => { const o = orderOf(date); return !!o && o.status !== 'Nouă'; };
 const toQty = items => Object.fromEntries(items.map(i => [keyOf(i.id, i.weight), i.qty]));
+const toUnits = items => Object.fromEntries(items.filter(i => i.unit).map(i => [i.id, i.unit]));
+/* unitatea aleasă acum; altfel ultima comandată; altfel prima bifată; altfel cea din Produse */
+function unitOf(p) {
+  if (!p.units || !p.units.length) return p.unit;
+  if (p.units.includes(um[p.id])) return um[p.id];
+  for (const o of data.orders) {
+    const i = o.items.find(x => x.id === p.id && p.units.includes(x.unit));
+    if (i) return i.unit;
+  }
+  return p.units[0];
+}
 const chosen = () => data.products.flatMap(p => sizes(p).filter(w => qty[keyOf(p.id, w.label)])
-  .map(w => ({ p, weight: w.label, qty: qty[keyOf(p.id, w.label)], kg: w.kg * qty[keyOf(p.id, w.label)] })));
+  .map(w => ({ p, weight: w.label, qty: qty[keyOf(p.id, w.label)], unit: unitOf(p), kg: w.kg * qty[keyOf(p.id, w.label)] })));
 
 /* ciorna se păstrează pe telefon, ca să nu se piardă lista dacă se închide aplicația */
 function openDate(d) {
   date = d;
   const o = orderOf(d), draft = drafts[d];
   rev = o ? o.rev : '';
-  if (draft && draft.rev === rev) { qty = draft.qty; note = draft.note; }
-  else if (o) { qty = toQty(o.items); note = o.note; }
-  else { qty = {}; note = ''; }
+  if (draft && draft.rev === rev) { qty = draft.qty; note = draft.note; um = draft.um || {}; }
+  else if (o) { qty = toQty(o.items); note = o.note; um = toUnits(o.items); }
+  else { qty = {}; note = ''; um = {}; }
   requestId = ''; opened = new Set();
   // înainte de 05:00 comanda curentă este cea de azi, după aceea cea de mâine
   $('day').textContent = 'Comanda pentru ' + (d === new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Bucharest' }) ? 'azi, ' : 'mâine, ') + nice(d);
   drawList(); drawHistory();
 }
 function keep() {
-  drafts[date] = { qty, note, rev };
+  drafts[date] = { qty, note, rev, um };
   Object.keys(drafts).forEach(d => { if (d < data.minDate) delete drafts[d]; });
   write('mg_draft_' + data.shop, JSON.stringify(drafts)); requestId = '';
 }
@@ -283,7 +299,7 @@ function drawHistory() {
     const current = o.date === date && editable(o);
     const box = el('details', 'old' + (current ? '' : ' past')), head = el('summary');
     head.append(el('span', '', nice(o.date)), el('span', '', o.items.length + (o.items.length === 1 ? ' articol' : ' articole') + (o.status === 'Nouă' ? '' : ' · ' + o.status)));
-    box.append(head, ...o.items.map(i => { const l = el('div', 'line'); l.append(el('span', '', title(i)), el('b', '', '× ' + i.qty)); return l; }));
+    box.append(head, ...o.items.map(i => { const l = el('div', 'line'); l.append(el('span', '', title(i)), el('b', '', '× ' + i.qty + (i.unit ? ' ' + i.unit : ''))); return l; }));
     if (o.note) box.append(el('p', '', 'Observații: ' + o.note));
     if (current) {
       const change = el('button', 'link', 'Modifică');
@@ -308,7 +324,7 @@ function recent() {
   const count = {}, last = {};
   past.forEach(o => {
     new Set(o.items.map(i => i.id)).forEach(id => count[id] = (count[id] || 0) + 1);
-    o.items.forEach(i => { const k = keyOf(i.id, i.weight); if (!(k in last)) last[k] = i.qty; });
+    o.items.forEach(i => { const k = keyOf(i.id, i.weight); if (!(k in last)) last[k] = { qty: i.qty, unit: i.unit }; });
   });
   return { count, last, previous: past[0] };
 }
@@ -345,7 +361,7 @@ function stepper(p, w, row) {
 function details(p) {
   const line = el('small', '', p.id + ' ');
   if (p.type) line.append(el('span', 'tip', p.type));
-  if (p.unit) line.append(el('span', 'tip um', 'UM: ' + p.unit));
+  if (p.unit && !(p.units && p.units.length)) line.append(el('span', 'tip um', 'UM: ' + p.unit));
   return line;
 }
 
@@ -361,11 +377,27 @@ function rows(p, info, star) {
     row.append(img);
   }
   row.append(name);
+  // un singur fel de unitate pentru produs (se aplică tuturor mărimilor)
+  let paintUnits = () => {};
+  if (p.units && p.units.length) {
+    const group = el('div', 'units');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Unitate ' + p.name);
+    paintUnits = () => [...group.children].forEach(b => b.setAttribute('aria-pressed', b.textContent === unitOf(p)));
+    p.units.forEach(u => {
+      const b = el('button', '', u);
+      b.disabled = locked();
+      b.onclick = () => { um[p.id] = u; keep(); paintUnits(); };
+      group.append(b);
+    });
+    paintUnits();
+    row.append(group);
+  }
   const hint = (w, set) => {
     const n = info.last[keyOf(p.id, w)];
     if (!n || locked()) return '';
-    const b = el('button', 'last', 'ultima: ' + n);
-    b.onclick = () => set(n);
+    const b = el('button', 'last', 'ultima: ' + n.qty + (n.unit ? ' ' + n.unit : ''));
+    b.onclick = () => { if (p.units && p.units.includes(n.unit)) um[p.id] = n.unit; set(n.qty); paintUnits(); };
     return b;
   };
   if (!p.sized) {
@@ -421,7 +453,7 @@ function drawList() {
     const copy = el('button', 'link', 'Copiază ultima comandă');
     copy.onclick = () => {
       if (Object.keys(qty).length && !confirm('Înlocuiți cantitățile cu cele din ultima comandă?')) return;
-      qty = available(info.previous.items); keep(); drawList();
+      qty = available(info.previous.items); um = toUnits(info.previous.items); keep(); drawList();
     };
     $('state').append(copy);
   }
@@ -438,7 +470,7 @@ function drawBar() {
 $('review').onclick = () => {
   const list = chosen();
   $('dlgTitle').textContent = (list.length ? 'Comanda pentru ' : 'Ștergeți comanda pentru ') + nice(date) + (list.length ? '' : '?');
-  $('summary').replaceChildren(...list.map(i => { const l = el('div', 'line'); l.append(el('span', '', i.p.name + (i.weight ? ' — ' + i.weight : '')), el('b', '', '× ' + i.qty + (!i.weight && i.p.unit ? ' ' + i.p.unit : ''))); return l; }));
+  $('summary').replaceChildren(...list.map(i => { const l = el('div', 'line'); l.append(el('span', '', i.p.name + (i.weight ? ' — ' + i.weight : '')), el('b', '', '× ' + i.qty + (i.unit ? ' ' + i.unit : ''))); return l; }));
   $('note').value = note; $('note').hidden = !list.length; $('dlgMsg').textContent = '';
   $('dlg').showModal();
 };
@@ -446,7 +478,7 @@ $('note').oninput = () => { note = $('note').value; keep(); };
 $('close').onclick = () => $('dlg').close();
 $('send').onclick = async () => {
   requestId = requestId || 'r' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
-  const items = chosen().map(i => ({ id: i.p.id, weight: i.weight, qty: i.qty }));
+  const items = chosen().map(i => ({ id: i.p.id, weight: i.weight, qty: i.qty, unit: i.unit }));
   const r = await api($('send'), 'save', token, date, items, note, rev, requestId);
   if (!r) {
     if (['changed', 'late', 'closed'].includes(lastError)) { forget(); $('dlg').close(); await load(); }
